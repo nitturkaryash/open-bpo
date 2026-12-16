@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import Fastify from "fastify";
 import { z } from "zod";
 import type { SessionLoopJob, TranscriptTurn } from "@open-bpo/core";
@@ -18,7 +19,7 @@ import { listRecipeSummaries } from "./recipes";
 import { loadConfig } from "./config";
 import { buildDemoTranscript } from "./demo-data";
 import { registerConsoleRoutes } from "./console-routes";
-import { registerApiFoundation, registerMcpRoutes } from "./server";
+import { registerApiFoundation, registerHealthRoute, registerMcpRoutes } from "./server";
 
 const callEndedSchema = z.object({
   callId: z.string().min(1),
@@ -52,6 +53,16 @@ const demoCallSchema = z.object({
   provider: z.enum(["twilio", "mock"]).default("mock"),
   startSession: z.boolean().default(true)
 });
+
+export async function buildApiApp(options: { env?: NodeJS.ProcessEnv; logger?: boolean } = {}) {
+  const env = options.env ?? process.env;
+  const app = Fastify({ logger: options.logger ?? true });
+
+  await registerApiFoundation(app, { env, title: "open-bpo API" });
+  registerHealthRoute(app, "open-bpo-api");
+
+  return app;
+}
 
 function transcriptToTurns(transcript: string | TranscriptTurn[]): TranscriptTurn[] {
   if (typeof transcript === "string") {
@@ -134,16 +145,12 @@ async function queueSession(input: {
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const app = Fastify({ logger: true });
-
-  await registerApiFoundation(app, { env: process.env, title: "open-bpo API" });
+  const app = await buildApiApp();
 
   const pool = createPool(config.DATABASE_URL);
   await bootstrapWithRetry(() => ensureSchema(pool), app.log);
 
   const queues = createQueues(config.REDIS_URL);
-
-  app.get("/health", async () => ({ status: "ok", service: "open-bpo-api" }));
 
   app.get("/v1/recipes", async () => {
     const recipes = await listRecipeSummaries(process.cwd());
@@ -313,7 +320,9 @@ async function main(): Promise<void> {
   await app.listen({ host: "0.0.0.0", port: config.API_PORT });
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

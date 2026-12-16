@@ -8,7 +8,7 @@ import { z } from "zod";
 import { buildDemoTranscript } from "./demo-data";
 import { listRecipeSummaries } from "./recipes";
 import { registerConsoleRoutes } from "./console-routes";
-import { registerApiFoundation, registerMcpRoutes } from "./server";
+import { registerApiFoundation, registerHealthRoute, registerMcpRoutes } from "./server";
 
 type Direction = "inbound" | "outbound";
 type Transcript = ReturnType<typeof buildDemoTranscript>;
@@ -87,7 +87,7 @@ export async function buildDemoApp(options: { env?: NodeJS.ProcessEnv; apiUrl?: 
   const sessions: DemoSession[] = [];
   await registerApiFoundation(app, { env, title: "open-bpo demo API" });
 
-  app.get("/health", async () => ({ status: "ok", service: "open-bpo-demo-api" }));
+  registerHealthRoute(app, "open-bpo-demo-api");
   app.get("/v1/recipes", async () => ({ recipes: await listRecipeSummaries(process.cwd()) }));
   registerConsoleRoutes(app, { cwd: process.cwd(), env: process.env });
   app.get("/v1/calls", async () => ({

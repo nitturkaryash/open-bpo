@@ -24,6 +24,10 @@ export function assertProductionAuth(env: NodeJS.ProcessEnv): void {
   }
 }
 
+export function registerHealthRoute(app: FastifyInstance, service: string): void {
+  app.get("/health", async () => ({ status: "ok", service }));
+}
+
 function authorized(request: FastifyRequest, token: string): boolean {
   const header = request.headers.authorization;
   if (!header?.startsWith("Bearer ")) return false;
